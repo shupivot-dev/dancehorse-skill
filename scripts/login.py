@@ -111,20 +111,39 @@ def save_key(api_key):
         f.write("\n")
 
 
+def choose_provider():
+    print("Login method:")
+    print("  1) GitHub")
+    print("  2) Google")
+    print("  3) Username / Password")
+    choice = input("Choose [1-3]: ").strip()
+    return {"1": "github", "2": "google", "3": "password"}.get(choice)
+
+
 def main():
     parser = argparse.ArgumentParser(description="DanceHorse AI CLI Login")
-    parser.add_argument("--provider", default="github", choices=["github", "google"],
-                        help="OAuth provider (default: github)")
+    parser.add_argument("--provider", choices=["github", "google"],
+                        help="Skip menu, go directly to this OAuth provider")
     parser.add_argument("--password", action="store_true",
-                        help="Use username/password login instead of OAuth")
+                        help="Skip menu, use username/password login")
     args = parser.parse_args()
 
     if args.password:
+        provider = "password"
+    elif args.provider:
+        provider = args.provider
+    else:
+        provider = choose_provider()
+        if not provider:
+            print("Invalid choice.", file=sys.stderr)
+            sys.exit(1)
+
+    if provider == "password":
         username = input("Username: ")
         password = input("Password: ")
         password_login(username, password)
     else:
-        oauth_login(args.provider)
+        oauth_login(provider)
 
 
 if __name__ == "__main__":
