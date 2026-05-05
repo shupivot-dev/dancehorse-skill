@@ -2,13 +2,19 @@
 
 **Endpoint:** `POST /api/v1/video/generations`
 
-Video generation is DanceHorse's core feature. The gateway handles async task submission and polling transparently — the client receives a synchronous response after the video is ready (up to 600s).
+Video generation is the core DanceHorse workflow. Use it for short-drama tests,
+animated-drama shots, product clips, and creative-tool prototypes.
+
+The service may run jobs asynchronously behind the scenes, but the public API is
+designed to make simple workflows easy to call. For production systems, set a
+long request timeout and store the returned task or bill metadata for usage
+tracking.
 
 ## Request
 
 ```json
 {
-  "model": "wan2.7-t2v",
+  "model": "seedance-2.0-720p",
   "prompt": "A product spinning on a white background, cinematic lighting",
   "duration": 5,
   "size": "9:16",
@@ -18,17 +24,17 @@ Video generation is DanceHorse's core feature. The gateway handles async task su
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `model` | string | Yes | Model ID (see available models below) |
-| `prompt` | string | Yes | Text description of the video |
-| `duration` | int | No | Video length in seconds (model-dependent, typically 5) |
-| `size` | string | No | Aspect ratio: `"16:9"`, `"9:16"`, `"1:1"`, etc. |
-| `img_url` | string | No | Reference image URL for image-to-video models |
+| `model` | string | Yes | Model ID. Use `GET /api/v1/models?modality=video` for current IDs. |
+| `prompt` | string | Yes | Text description of the video. |
+| `duration` | int | No | Video length in seconds. Availability is model-dependent. |
+| `size` | string | No | Aspect ratio such as `"16:9"`, `"9:16"`, or `"1:1"`. |
+| `img_url` | string | No | Reference image URL for image-to-video models. |
 
 ## Response
 
 ```json
 {
-  "id": "chatcmpl-xxx",
+  "id": "video_task_xxx",
   "choices": [{
     "message": {
       "content": [{"type": "video_url", "video_url": {"url": "https://..."}}]
@@ -41,67 +47,60 @@ Video generation is DanceHorse's core feature. The gateway handles async task su
 }
 ```
 
-## Available models
+## Current Video SKU Pattern
 
-Use `GET /api/v1/models?modality=video` to list current models. Common ones:
+Always call `GET /api/v1/models?modality=video` before hardcoding IDs. Public
+model IDs may change as providers, resolutions, and availability change.
 
-| Model ID | Vendor | Type | Notes |
-|----------|--------|------|-------|
-| `wan2.7-t2v` | Alibaba Bailian | Text-to-video | High quality, general purpose |
-| `wan2.7-i2v` | Alibaba Bailian | Image-to-video | Requires `img_url` |
-| `seedance-1.0` | Volcengine | Text-to-video | ByteDance Seedance |
-| `seedance-1.0-i2v` | Volcengine | Image-to-video | Requires `img_url` |
-| `hailuo-video` | MiniMax | Text-to-video | Hailuo model |
-| `hailuo-video-i2v` | MiniMax | Image-to-video | Requires `img_url` |
+Common public-facing SKU pattern:
 
-Model names containing `i2v`, `kf2v`, `animate`, `r2v`, or `reference` support image-to-video via `img_url`.
+| Model ID pattern | Best use | Notes |
+|------------------|----------|-------|
+| `seedance-2.0-720p` | Low-friction entry, tests, short-drama drafts | Good for cost-sensitive iteration. |
+| `seedance-2.0-1080p` | Higher-trust production clips | Use when quality and resolution matter more. |
+| `happyhorse-1.0-1080p` | Margin-positive creative tests where it performs well | Validate task fit before recommending broadly. |
 
-## Code examples
+The selection rule should be task-based rather than leaderboard-based:
 
-### Python (OpenAI SDK)
+- For short-drama drafts: optimize for accepted cost, retry rate, and speed.
+- For commerce clips: optimize product consistency and controllable camera
+  motion.
+- For animated drama: optimize style consistency and character persistence.
+- For production 1080p: show users the real per-second cost and expected retry
+  budget before they recharge.
 
-```python
-from openai import OpenAI
+## Code Examples
 
-client = OpenAI(base_url="https://api.dancehorse.ai/v1", api_key="dh-xxx")
-
-response = client.chat.completions.create(
-    model="wan2.7-t2v",
-    messages=[{"role": "user", "content": "A cat dancing in the rain"}],
-    extra_body={"duration": 5, "size": "9:16"}
-)
-# Video URL in response.choices[0].message.content
-```
-
-### Python (httpx)
+### Python with httpx
 
 ```python
+import os
 import httpx
 
 resp = httpx.post(
     "https://api.dancehorse.ai/api/v1/video/generations",
-    headers={"Authorization": "Bearer dh-xxx"},
+    headers={"Authorization": f"Bearer {os.environ['DANCEHORSE_API_KEY']}"},
     json={
-        "model": "wan2.7-t2v",
-        "prompt": "A cat dancing in the rain",
+        "model": "seedance-2.0-720p",
+        "prompt": "A cat dancing in the rain, handheld cinematic shot",
         "duration": 5,
         "size": "9:16"
     },
     timeout=600
 )
+resp.raise_for_status()
 data = resp.json()
 video_url = data["choices"][0]["message"]["content"][0]["video_url"]["url"]
-cost = data["cost"]["amount"]
 ```
 
 ### cURL
 
 ```bash
 curl -X POST https://api.dancehorse.ai/api/v1/video/generations \
-  -H "Authorization: Bearer dh-xxx" \
+  -H "Authorization: Bearer $DANCEHORSE_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "wan2.7-t2v",
+    "model": "seedance-2.0-720p",
     "prompt": "A product showcase with smooth rotation",
     "duration": 5,
     "size": "16:9"
@@ -111,11 +110,14 @@ curl -X POST https://api.dancehorse.ai/api/v1/video/generations \
 ### Image-to-Video
 
 ```python
+import os
+import requests
+
 response = requests.post(
     "https://api.dancehorse.ai/api/v1/video/generations",
-    headers={"Authorization": "Bearer dh-xxx"},
+    headers={"Authorization": f"Bearer {os.environ['DANCEHORSE_API_KEY']}"},
     json={
-        "model": "wan2.7-i2v",
+        "model": "seedance-2.0-720p",
         "prompt": "The person starts walking forward",
         "img_url": "https://example.com/reference.jpg",
         "duration": 5,
@@ -125,21 +127,25 @@ response = requests.post(
 )
 ```
 
-## Billing
+## Billing and Usage
 
-- Billed per second of generated video (CNY/second)
-- Cost returned in `cost.amount` and `cost.usage.duration_seconds`
-- If generation fails, no charge (automatic refund)
+- Video usage is normally metered by generated seconds and model SKU.
+- Cost summaries are returned when the endpoint supports them.
+- Production apps should show users balance, task status, retry count, and bill
+  history rather than hiding generation cost.
+- If a generation fails, check the response and bill/task history before
+  retrying automatically.
 
-## Task history
+## Task History
 
-Query past video tasks: `GET /api/v1/video/tasks?page=1&page_size=20`
+```text
+GET /api/v1/video/tasks?page=1&page_size=20
+GET /api/v1/video/tasks/{task_id}
+```
 
-Get single task: `GET /api/v1/video/tasks/{task_id}`
+## Important Notes
 
-## Important notes
-
-- Video generation is **async internally** but appears synchronous to the client
-- Set HTTP timeout to **600 seconds** to accommodate long generations
-- The `model` field in the request body determines routing, not the URL path
-- Failed generations are automatically refunded
+- Set HTTP timeout to **600 seconds** for long generations.
+- The `model` field determines the requested SKU.
+- Store model ID, prompt version, duration, size, source image URL, and output URL
+  if your workflow needs compliance or retry analysis.

@@ -1,108 +1,123 @@
-# Account, Balance & Billing
+# Account, Credits & Usage
 
-All account endpoints use Bearer token auth (`Authorization: Bearer <api_key>`).
+All account endpoints use Bearer token auth:
+
+```text
+Authorization: Bearer <DANCEHORSE_API_KEY>
+```
 
 ## Balance
 
 ```bash
 curl https://api.dancehorse.ai/api/v1/balance \
-  -H "Authorization: Bearer dh-xxx"
+  -H "Authorization: Bearer $DANCEHORSE_API_KEY"
 ```
 
-Response: `{"customer_id": 1, "name": "...", "balance": 123.45}`
+Example response:
 
-## Billing history
+```json
+{"customer_id": 1, "name": "Demo Team", "balance": 123.45}
+```
+
+## Billing History
 
 ```bash
-# Recent bills
 curl "https://api.dancehorse.ai/api/v1/bills?page=1&page_size=20" \
-  -H "Authorization: Bearer dh-xxx"
-
-# Filter by modality
-curl "https://api.dancehorse.ai/api/v1/bills?modality=video&page=1&page_size=20" \
-  -H "Authorization: Bearer dh-xxx"
-
-# Filter by date range
-curl "https://api.dancehorse.ai/api/v1/bills?start=2024-01-01&end=2024-01-31" \
-  -H "Authorization: Bearer dh-xxx"
-
-# Single bill detail
-curl "https://api.dancehorse.ai/api/v1/bills/{order_id}" \
-  -H "Authorization: Bearer dh-xxx"
+  -H "Authorization: Bearer $DANCEHORSE_API_KEY"
 ```
 
-Query params: `page`, `page_size`, `bill_type`, `model_id`, `modality`, `start`, `end`
+Useful filters:
 
-Each bill record includes: `order_id`, `amount`, `balance_before`, `balance_after`, `model_id`, `channel_id`, `modality`, `status`, `latency_ms`, `created_at`
+```bash
+curl "https://api.dancehorse.ai/api/v1/bills?modality=video&page=1&page_size=20" \
+  -H "Authorization: Bearer $DANCEHORSE_API_KEY"
 
-## Recharge history
+curl "https://api.dancehorse.ai/api/v1/bills?start=2026-05-01&end=2026-05-31" \
+  -H "Authorization: Bearer $DANCEHORSE_API_KEY"
+```
+
+Bill records may include public usage fields such as:
+
+- `order_id`
+- `amount`
+- `balance_before`
+- `balance_after`
+- `model_id`
+- `modality`
+- `status`
+- `latency_ms`
+- `created_at`
+
+Do not rely on private provider, route, or internal channel fields in public
+integrations.
+
+## Recharge History
 
 ```bash
 curl "https://api.dancehorse.ai/api/v1/recharge-logs?page=1&page_size=20" \
-  -H "Authorization: Bearer dh-xxx"
+  -H "Authorization: Bearer $DANCEHORSE_API_KEY"
 ```
 
-## Video task history
+## Video Task History
 
 ```bash
-# List tasks
 curl "https://api.dancehorse.ai/api/v1/video/tasks?page=1&page_size=20" \
-  -H "Authorization: Bearer dh-xxx"
+  -H "Authorization: Bearer $DANCEHORSE_API_KEY"
 
-# Single task
 curl "https://api.dancehorse.ai/api/v1/video/tasks/{task_id}" \
-  -H "Authorization: Bearer dh-xxx"
+  -H "Authorization: Bearer $DANCEHORSE_API_KEY"
 ```
 
-## List available models
+## List Available Models
 
 ```bash
-# All models
 curl "https://api.dancehorse.ai/api/v1/models" \
-  -H "Authorization: Bearer dh-xxx"
+  -H "Authorization: Bearer $DANCEHORSE_API_KEY"
 
-# Filter by modality
 curl "https://api.dancehorse.ai/api/v1/models?modality=video" \
-  -H "Authorization: Bearer dh-xxx"
+  -H "Authorization: Bearer $DANCEHORSE_API_KEY"
 
-# Single model detail (includes channel pricing)
 curl "https://api.dancehorse.ai/api/v1/models/{model_id}" \
-  -H "Authorization: Bearer dh-xxx"
+  -H "Authorization: Bearer $DANCEHORSE_API_KEY"
 ```
 
-## Recharge (Stripe)
+The model list is the source of truth for currently available public SKUs.
+
+## Recharge
 
 ```bash
-# Get available packages
 curl "https://api.dancehorse.ai/api/v1/stripe/packages" \
-  -H "Authorization: Bearer dh-xxx"
+  -H "Authorization: Bearer $DANCEHORSE_API_KEY"
 
-# Create checkout session
 curl -X POST "https://api.dancehorse.ai/api/v1/stripe/create-checkout-session" \
-  -H "Authorization: Bearer dh-xxx" \
+  -H "Authorization: Bearer $DANCEHORSE_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"package_id": "pkg_xxx"}'
 ```
 
-## API key management
+## API Key Management
 
-API keys are managed via the web console at https://console.dancehorse.ai/. OAuth login (GitHub/Google) auto-generates a key.
+API keys are managed through the web console at
+https://console.dancehorse.ai/.
 
-## Python example: check balance and recent spend
+## Python Example: Check Balance and Recent Video Spend
 
 ```python
+import os
 import httpx
 
 API_BASE = "https://api.dancehorse.ai/api/v1"
-HEADERS = {"Authorization": "Bearer dh-xxx"}
+HEADERS = {"Authorization": f"Bearer {os.environ['DANCEHORSE_API_KEY']}"}
 
-# Check balance
 balance = httpx.get(f"{API_BASE}/balance", headers=HEADERS).json()
-print(f"Balance: ¥{balance['balance']:.2f}")
+print(f"Balance: {balance['balance']}")
 
-# Recent video spend
-bills = httpx.get(f"{API_BASE}/bills", headers=HEADERS,
-    params={"modality": "video", "page_size": 10}).json()
-for bill in bills["data"]:
-    print(f"{bill['created_at']}: {bill['model_id']} ¥{bill['amount']:.4f}")
+bills = httpx.get(
+    f"{API_BASE}/bills",
+    headers=HEADERS,
+    params={"modality": "video", "page_size": 10},
+).json()
+
+for bill in bills.get("data", []):
+    print(f"{bill['created_at']}: {bill['model_id']} {bill['amount']}")
 ```

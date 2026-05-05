@@ -1,47 +1,65 @@
 ---
 name: dancehorse
 description: >-
-  DanceHorse AI API integration guide — helps developers build apps using
-  DanceHorse's unified AI gateway for video generation, image generation,
-  text-to-speech, chat completions, embeddings, and reranking. Use when
-  writing code that calls api.dancehorse.ai, debugging DanceHorse API issues,
-  checking account balance or billing, or choosing the right model for a task.
-  Also covers Claude-format and Gemini-format compatible endpoints.
+  DanceHorse AI video API integration guide for short-drama, animated-drama,
+  commerce, and creative-tool developers. Use when writing code that calls
+  api.dancehorse.ai, debugging DanceHorse API issues, checking credits or usage,
+  choosing the right video model for a task, or preparing Apifox-first API tests.
+  Also covers image, audio, chat, embeddings, reranking, and compatibility
+  endpoints when a scene pack requires them.
 ---
 
-DanceHorse AI is a unified AI gateway at **https://api.dancehorse.ai** that aggregates multiple vendors (Alibaba Bailian/DashScope, Volcengine/Seedance, MiniMax/Hailuo, HAI, Vertex AI, Tencent, etc.) behind a single OpenAI-compatible API. It specializes in **video generation for e-commerce and short-drama production**.
+DanceHorse AI is a developer-facing API at **https://api.dancehorse.ai** for
+turning AI video models into production workflows: model selection, video
+generation, credits, usage logs, and repeatable scene packs for short drama,
+animated drama, and commerce.
+
+The current public integration surface is:
+
+- **GitHub + Skills / Scene Packs** for developer trust and repeatable examples
+- **Apifox-first Try API** for manual testing and parameter inspection
+- **Credits / usage / recharge** for first-purchase and repeat-purchase loops
+
+Do not present this public skill as an account pool, relay product, reseller, or
+internal control-plane product. Private supply logic, commerce code, and
+attribution infrastructure remain in the hosted product.
 
 ## Authentication
 
 All API calls use Bearer token auth:
 
-```
+```text
 Authorization: Bearer <DANCEHORSE_API_KEY>
 ```
 
-Optional header `X-User-Id` for sub-user billing segmentation.
+Optional header `X-User-Id` may be used by a host application for sub-user usage
+segmentation.
 
-## API Key Discovery (for Claude)
+## API Key Discovery
 
-When writing or executing code that calls DanceHorse, resolve the API key in this order:
+When writing or executing code that calls DanceHorse, resolve the API key in
+this order:
 
-1. **Environment variable** — check `DANCEHORSE_API_KEY` in the process env or `.env` file
+1. **Environment variable** — check `DANCEHORSE_API_KEY` in the process env or
+   `.env` file.
 2. **Project config** — look for `.dancehorse.json` in the project root:
    ```json
-   { "api_key": "dh-xxx", "base_url": "https://api.dancehorse.ai" }
+   { "api_key": "dh_your_key_here", "base_url": "https://api.dancehorse.ai" }
    ```
-3. **Existing code** — grep for `dancehorse` or `api.dancehorse.ai` in the project to find hardcoded keys or config references
-4. **Auto-login** — if no key is found, run the login script to obtain one automatically:
+3. **Existing code** — search for `dancehorse` or `api.dancehorse.ai` in the
+   project to find existing config references.
+4. **Auto-login** — if no key is found, run the login script:
    ```bash
-   python scripts/login.py                    # GitHub OAuth (default)
-   python scripts/login.py --provider google  # Google OAuth
-   python scripts/login.py --password         # username/password
+   python scripts/login.py
+   python scripts/login.py --provider google
+   python scripts/login.py --password
    ```
-   The script opens a browser for login, captures the API key, and saves it to `.dancehorse.json`. No manual copy-paste needed.
 
-When generating code for the user, **always use environment variable** (`os.environ["DANCEHORSE_API_KEY"]` / `process.env.DANCEHORSE_API_KEY`) — never hardcode keys.
+When generating code, always use environment variables such as
+`process.env.DANCEHORSE_API_KEY` or `os.environ["DANCEHORSE_API_KEY"]`. Never
+hardcode API keys.
 
-## Quick routing
+## Quick Routing
 
 | Task | Endpoint | Details |
 |------|----------|---------|
@@ -51,34 +69,50 @@ When generating code for the user, **always use environment variable** (`os.envi
 | Chat completions | `POST /api/v1/chat/completions` | <references/text.md> |
 | Embeddings | `POST /api/v1/embeddings` | <references/text.md> |
 | Reranking | `POST /api/v1/rerank` | <references/text.md> |
-| Account, balance, billing | `GET /api/v1/balance`, `/api/v1/bills` | <references/account.md> |
+| Balance, bills, recharge | `GET /api/v1/balance`, `/api/v1/bills` | <references/account.md> |
 | Debugging & errors | Common issues and solutions | <references/debugging.md> |
 
 Read the relevant reference file before writing integration code.
 
-## SDK compatibility
+## SDK Compatibility
 
-DanceHorse AI is **OpenAI SDK compatible**. Point any OpenAI SDK to the base URL `https://api.dancehorse.ai/v1` and use your DanceHorse API key:
+DanceHorse AI is OpenAI SDK compatible for supported OpenAI-format endpoints.
+Point the SDK to `https://api.dancehorse.ai/v1` and use the DanceHorse API key:
 
 ```python
+import os
 from openai import OpenAI
-client = OpenAI(base_url="https://api.dancehorse.ai/v1", api_key="dh-xxx")
+
+client = OpenAI(
+    base_url="https://api.dancehorse.ai/v1",
+    api_key=os.environ["DANCEHORSE_API_KEY"],
+)
 ```
 
 ```javascript
 import OpenAI from "openai";
-const client = new OpenAI({ baseURL: "https://api.dancehorse.ai/v1", apiKey: "dh-xxx" });
+
+const client = new OpenAI({
+  baseURL: "https://api.dancehorse.ai/v1",
+  apiKey: process.env.DANCEHORSE_API_KEY,
+});
 ```
 
-## API format compatibility
+## API Format Compatibility
 
-In addition to OpenAI format, DanceHorse supports:
-- **Claude Messages API**: `POST /api/claude/v1/messages` (no streaming)
-- **Gemini generateContent**: `POST /api/gemini/v1/models/{model}:generateContent` (no streaming)
+In addition to OpenAI-format endpoints, DanceHorse may expose compatibility
+routes for scene-pack needs:
 
-## Response enrichment
+- Claude Messages API: `POST /api/claude/v1/messages`
+- Gemini generateContent: `POST /api/gemini/v1/models/{model}:generateContent`
 
-Every successful proxy response includes a `cost` object:
+Check the console or model list before relying on compatibility routes in
+production.
+
+## Response Enrichment
+
+Successful API responses may include a public usage or cost summary when the
+endpoint supports it:
 
 ```json
 {
@@ -89,9 +123,12 @@ Every successful proxy response includes a `cost` object:
 }
 ```
 
-## Key documentation
+For video workflows, use the bill and task history endpoints to build a visible
+cost and retry loop for creators.
 
-- [Console](https://console.dancehorse.ai/) — manage API keys, view balance, billing history
-- [API Guide (EN)](https://www.dancehorse.ai/guide-en.html) — full API reference
-- [API Guide (ZH)](https://www.dancehorse.ai/guide.html) — Chinese API reference
-- [Discord](https://discord.gg/dancehorse) — community support
+## Key Documentation
+
+- [Console](https://console.dancehorse.ai/) — manage API keys, credits, usage,
+  and recharge
+- [API Guide EN](https://www.dancehorse.ai/guide-en.html)
+- [API Guide ZH](https://www.dancehorse.ai/guide.html)
